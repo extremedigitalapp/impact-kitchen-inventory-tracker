@@ -1,0 +1,149 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+  <script src="https://unpkg.com/html5-qrcode"></script>
+
+  <style>
+    body {
+      font-family: Arial;
+      text-align: center;
+      padding: 15px;
+      background: #f5f5f5;
+    }
+
+    #reader {
+      width: 100%;
+      max-width: 400px;
+      margin: auto;
+    }
+
+    #result {
+      margin-top: 20px;
+      font-size: 18px;
+      background: white;
+      padding: 10px;
+      border-radius: 10px;
+    }
+
+    .box {
+      max-width: 500px;
+      margin: auto;
+    }
+
+    button {
+      padding: 10px 15px;
+      font-size: 16px;
+      margin-top: 10px;
+    }
+  </style>
+</head>
+
+<body>
+
+<div class="box">
+  <h2>Inventory Scanner</h2>
+
+  <div id="reader"></div>
+
+  <div id="result">Starting camera...</div>
+
+  <button onclick="startScanner()">Restart Scanner</button>
+</div>
+
+<script>
+
+const SCRIPT_URL = "https://script.google.com/macros/s/AKfycbyL9eBHtTsehncu_0g9QYq8SloFs-fL_miNnmtDkkHzcn0ZAcxdhxBE6CwH-ovENM8D7A/exec";
+
+let scanner;
+let scanning = false;
+
+async function startScanner() {
+
+  try {
+
+    document.getElementById("result").innerText = "Requesting camera...";
+
+    const cameras = await Html5Qrcode.getCameras();
+
+    if (!cameras || cameras.length === 0) {
+      document.getElementById("result").innerText = "No camera found";
+      return;
+    }
+
+    scanner = new Html5Qrcode("reader");
+
+    scanning = true;
+
+    await scanner.start(
+      { facingMode: "environment" }, // back camera
+      { fps: 10, qrbox: 250 },
+      onScanSuccess
+    );
+
+    document.getElementById("result").innerText = "Scan a barcode";
+
+  } catch (err) {
+    document.getElementById("result").innerText =
+      "Camera error: " + err;
+  }
+}
+
+async function onScanSuccess(decodedText) {
+
+  if (!scanning) return;
+
+  scanning = false;
+
+  document.getElementById("result").innerText =
+    "Scanning: " + decodedText;
+
+  try {
+
+  const url = SCRIPT_URL + "?barcode=" + encodeURIComponent(decodedText);
+
+  document.getElementById("result").innerHTML =
+    "Sending: " + url;
+
+  const res = await fetch(url, { method: "GET" });
+
+  const text = await res.text(); // IMPORTANT DEBUG STEP
+
+  console.log("RAW RESPONSE:", text);
+
+  let data;
+
+  try {
+    data = JSON.parse(text);
+  } catch (e) {
+    document.getElementById("result").innerHTML =
+      "Server did not return JSON:<br><pre>" + text + "</pre>";
+    return;
+  }
+
+  if (data.success) {
+    document.getElementById("result").innerHTML =
+      "<b>" + data.item + "</b><br>Remaining: " + data.remaining;
+  } else {
+    document.getElementById("result").innerHTML =
+      "ERROR:<br>" + (data.error || "Unknown error");
+  }
+
+} catch (e) {
+
+  document.getElementById("result").innerHTML =
+    "FETCH FAILED:<br>" + e.toString();
+}
+
+  setTimeout(() => {
+    scanning = true;
+  }, 1500);
+}
+
+startScanner();
+
+</script>
+
+</body>
+</html>
